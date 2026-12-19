@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Print markers — Don Winrad's Counter Strike</title>
+<style>
+body{font:15px system-ui,Arial;margin:0;background:#eef1f5;color:#111}
+header{background:#101827;color:#fff;padding:16px 20px}header h1{margin:0;font-size:20px}header p{margin:6px 0 0;color:#b8c5d8;font-size:13px;line-height:1.5}
+.ctl{display:flex;gap:16px;flex-wrap:wrap;align-items:center;padding:12px 20px;background:#fff;border-bottom:1px solid #ddd}
+.ctl input[type=range]{width:200px}button{padding:10px 16px;border:0;border-radius:8px;background:#16a34a;color:#fff;font-weight:700;cursor:pointer}
+.grid{display:flex;flex-wrap:wrap;gap:18px;padding:20px}
+.cell{background:#fff;border:2px solid #ccc;border-radius:10px;padding:10px;text-align:center;break-inside:avoid;page-break-inside:avoid}
+.cell.RED{border-color:#ef4444}.cell.BLUE{border-color:#0ea5e9}
+.cell h2{margin:0 0 6px;font-size:16px}.RED h2{color:#dc2626}.BLUE h2{color:#0284c7}
+.cell svg{display:block;width:var(--sz);height:var(--sz);margin:0 auto;border:1px solid #000}
+.tip{font-size:12px;color:#555;margin-top:4px}
+@media print{body{background:#fff}header,.ctl{display:none}.grid{padding:0;gap:10mm}.cell{border:1px dashed #888}}
+</style></head><body>
+<header><h1>Don Winrad's Counter Strike — player markers</h1>
+<p>Print one marker per player: RED = #1–#5, BLUE = #6–#10 (the same number shows on each player's screen as MY MARKER). Stick it on the player's chest and back, flat, in good light. The marker must stay <b>flat, matte and uncovered</b> — no plastic glare, no folds. Leave the white border.</p></header>
+<div class="ctl"><label>Marker size: <b id="szv">12</b> cm <input id="sz" type="range" min="6" max="20" value="12"></label>
+<span class="tip">Rule of thumb: players can be shot at about <b>25 × marker size</b> (12 cm ≈ 3 m, 20 cm ≈ 5 m). Set the print dialog to 100 % scale, no margins fit-to-page.</span>
+<button onclick="window.print()">PRINT</button></div>
+<div class="grid" id="grid"></div>
+<script src="/vendor/cv.js"></script><script src="/vendor/aruco.js"></script>
+<script>
+const dict=new AR.Dictionary('ARUCO_MIP_36h12'),grid=document.getElementById('grid');
+for(let id=0;id<10;id++){
+ const team=id<5?'RED':'BLUE',n=id+1,c=document.createElement('div');c.className='cell '+team;
+ c.innerHTML='<h2>'+team+' #'+n+'</h2>'+dict.generateSVG(id)+'<div class="tip">marker ID '+id+'</div>';grid.appendChild(c);
+}
+const set=v=>{document.documentElement.style.setProperty('--sz',v+'cm');document.getElementById('szv').textContent=v};
+sz.oninput=e=>set(e.target.value);set(12);
+</script></body></html>

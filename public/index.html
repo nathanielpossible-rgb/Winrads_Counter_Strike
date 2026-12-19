@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<title>Don Winrad's Counter Strike</title>
+<style>
+:root{--bg:#101827;--red:#ef4444;--blue:#38bdf8;--green:#22c55e;--tc:#22c55e}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#070b12;color:#fff;font:15px system-ui,Arial;overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.hidden{display:none!important}
+#camera{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
+#shade{position:fixed;inset:0;background:linear-gradient(180deg,#050914aa,transparent 30%,transparent 70%,#050914aa);z-index:1;pointer-events:none}
+#flash{position:fixed;inset:0;z-index:4;pointer-events:none;background:#ef222266;opacity:0;transition:opacity .12s}
+#muzzle{position:fixed;inset:0;z-index:4;pointer-events:none;background:radial-gradient(circle at 50% 100%,#ffd36688,transparent 55%);opacity:0;transition:opacity .08s}
+body.low #shade{background:radial-gradient(circle,transparent 45%,#7f1d1dcc 100%);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.55}}
+#hud{position:fixed;inset:0;z-index:2;display:flex;flex-direction:column;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));pointer-events:none}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.panel{background:#101827d9;border:1px solid #ffffff26;border-radius:12px;padding:8px 11px;backdrop-filter:blur(8px)}
+.panel.team{border-color:var(--tc);box-shadow:0 0 0 1px var(--tc) inset}
+.small{font-size:11px;color:#b8c5d8;letter-spacing:.08em}.value{font-size:20px;font-weight:900}
+.meter{height:8px;background:#334155;border-radius:9px;overflow:hidden;margin-top:5px;min-width:110px}.fill{height:100%;width:100%;background:var(--green);transition:width .2s}
+#timerP{text-align:center;min-width:112px}#timerText{font-variant-numeric:tabular-nums}
+#roomP{text-align:right;pointer-events:auto}
+#killfeed{position:absolute;right:10px;top:calc(96px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:4px;align-items:flex-end;font-size:12px;font-weight:800}
+#killfeed div{background:#000a;padding:3px 8px;border-radius:8px;animation:fade 5s forwards}
+@keyframes fade{0%,80%{opacity:1}100%{opacity:0}}
+.R{color:#ff7b7b}.B{color:#7dd3fc}
+#banner{position:absolute;left:0;right:0;top:calc(98px + env(safe-area-inset-top));text-align:center;font-weight:900;font-size:14px;letter-spacing:.1em;color:#fbbf24;text-shadow:0 2px 4px #000}
+#cross{position:absolute;left:50%;top:50%;width:46px;height:46px;transform:translate(-50%,-50%);filter:drop-shadow(0 1px 2px #000)}
+#cross i{position:absolute;background:#7CFF8A;border:1px solid #001b00;border-radius:2px;transition:background .1s}
+#cross .v1{width:3px;height:12px;left:21px;top:0}#cross .v2{width:3px;height:12px;left:21px;bottom:0}
+#cross .h1{height:3px;width:12px;top:21px;left:0}#cross .h2{height:3px;width:12px;top:21px;right:0}
+#cross #dot{width:4px;height:4px;border-radius:50%;background:#fff;left:21px;top:21px;border:0}
+#cross.enemy i{background:#ff4d4d}#cross.enemy{animation:lock .5s infinite}
+#cross.friend i{background:#4dc3ff}
+@keyframes lock{50%{transform:translate(-50%,-50%) scale(1.25)}}
+#lockLabel{position:absolute;top:56px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px;font-weight:900;text-shadow:0 1px 3px #000}
+#hitm{position:absolute;inset:0;opacity:0;transition:opacity .25s}
+#hitm::before,#hitm::after{content:"";position:absolute;left:50%;top:50%;width:46px;height:4px;background:#fff;transform:translate(-50%,-50%) rotate(45deg)}
+#hitm::after{transform:translate(-50%,-50%) rotate(-45deg)}
+#hitm.kill::before,#hitm.kill::after{background:#ff3b3b;width:64px;height:5px}
+#status{position:absolute;left:0;right:0;top:58%;text-align:center;font-weight:900;font-size:clamp(18px,5vw,30px);text-shadow:0 2px 6px #000}
+#bottom{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;pointer-events:auto}
+button,select,input{font:inherit;border:0;border-radius:12px;padding:12px;color:#fff;background:#26364d}
+button{font-weight:900;cursor:pointer}button:disabled{opacity:.45}
+#fire{width:112px;height:112px;border-radius:50%;background:linear-gradient(#fb554d,#b91c1c);border:4px solid #fff;font-size:18px;touch-action:none}
+#fire:active{transform:scale(.94)}
+#reload{background:#d97706;margin-top:6px;padding:8px 12px;font-size:13px}
+#muteBtn{padding:6px 10px;background:#0006}
+.screen{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+#start{background:radial-gradient(circle at top,#24344c,#080d16 65%)}
+#lobby,#endCard{background:#070b12cc;backdrop-filter:blur(6px)}
+.card{width:min(460px,100%);background:#111c2d;border:1px solid #ffffff20;border-radius:20px;padding:20px;box-shadow:0 20px 60px #0009;max-height:100%;overflow:auto}
+h1{font-size:clamp(24px,8vw,34px);line-height:1.1;letter-spacing:.03em;margin:0;text-align:center}
+h1 small{display:block;font-size:.5em;letter-spacing:.2em;color:#9fb0c8;font-weight:700;margin-bottom:4px}h1 span{color:var(--red)}
+.tag{text-align:center;color:#9fb0c8;font-size:12px;letter-spacing:.14em;margin:5px 0 18px}
+label{display:block;color:#b8c5d8;font-size:12px;margin:12px 0 5px}input,select{width:100%;background:#25344a}
+details{margin-top:12px;color:#9fb0c8;font-size:12px}summary{cursor:pointer;padding:6px 0}
+.primary{width:100%;background:#16a34a;margin-top:16px;padding:15px}
+.ghost{background:#26364d}
+.note{font-size:12px;color:#9fb0c8;line-height:1.5;margin-top:12px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.col{background:#0b1322;border-radius:12px;padding:10px;border-top:3px solid}
+.col.RED{border-color:var(--red)}.col.BLUE{border-color:var(--blue)}
+.col h3{margin:0 0 6px;font-size:13px;letter-spacing:.1em}.col.RED h3{color:#ff7b7b}.col.BLUE h3{color:#7dd3fc}
+.pl{display:flex;justify-content:space-between;gap:6px;font-size:13px;padding:3px 0;border-bottom:1px solid #ffffff10}
+.pl.me{font-weight:900;color:#fde68a}.pl .ok{color:#4ade80}.pl.off{opacity:.45}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+#cdNum{position:fixed;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;font-size:30vmin;font-weight:900;text-shadow:0 6px 30px #000;pointer-events:none}
+#markerView{position:fixed;inset:0;z-index:9;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#000;padding:16px;text-align:center}
+#markerBox{width:min(90vw,70vh)}#markerBox svg{width:100%;height:auto;display:block}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}td,th{padding:5px 4px;text-align:left;border-bottom:1px solid #ffffff14}th{font-size:11px;color:#9fb0c8;letter-spacing:.08em}
+.big{font-size:26px;font-weight:900;text-align:center;margin:4px 0}
+#installBtn{margin-top:10px;width:100%;background:#1e3a5f}
+</style>
+</head>
+<body>
+<video id="camera" autoplay playsinline muted></video><div id="shade"></div><div id="flash"></div><div id="muzzle"></div>
+
+<div id="hud" class="hidden">
+ <div class="row">
+  <div class="panel team" id="meP"><div class="small" id="myLabel">PLAYER</div><div class="value"><span id="hpText">100</span> HP</div><div class="meter"><div id="hpFill" class="fill"></div></div></div>
+  <div class="panel" id="timerP"><div class="small" id="roundLbl">ROUND 1</div><div class="value" id="timerText">0:00</div><div class="small" id="scoreText">RED 0 : 0 BLUE</div></div>
+  <div class="panel" id="roomP"><button id="muteBtn" aria-label="Sound">🔊</button><div class="small" id="roomText">ROOM</div></div>
+ </div>
+ <div id="killfeed"></div>
+ <div id="banner"></div>
+ <div id="cross"><i class="v1"></i><i class="v2"></i><i class="h1"></i><i class="h2"></i><i id="dot"></i><div id="lockLabel"></div></div>
+ <div id="hitm"></div>
+ <div id="status"></div>
+ <div id="bottom">
+  <div class="panel"><div class="small">AMMO</div><div class="value" id="ammoText">30 / 30</div><button id="reload">RELOAD</button></div>
+  <button id="fire">FIRE</button>
+  <div class="panel team" style="text-align:right"><div class="small">MY MARKER</div><div class="value" id="teamText">—</div><div class="small" id="connection">OFFLINE</div></div>
+ </div>
+</div>
+
+<div id="cdNum" class="hidden"></div>
+
+<div id="start" class="screen">
+ <div class="card">
+  <h1><small>DON WINRAD'S</small>COUNTER <span>STRIKE</span></h1><div class="tag">TACTICAL ARENA · MULTIPLAYER</div>
+  <label>Player name</label><input id="name" maxlength="18" placeholder="Enter player name" value="Player" autocomplete="off">
+  <label>Team</label><select id="team"><option value="AUTO">AUTO (balanced)</option><option value="BLUE">BLUE TEAM</option><option value="RED">RED TEAM</option></select>
+  <label>Room code</label><input id="room" maxlength="16" value="WINRADS1" autocomplete="off" autocapitalize="characters">
+  <details><summary>Advanced: server address</summary><input id="server" value="" placeholder="Leave blank to use this site"></details>
+  <button class="primary" id="join">JOIN GAME &amp; ENABLE CAMERA</button>
+  <button id="installBtn" class="hidden">INSTALL AS APP</button>
+  <div class="note">Up to 10 players (5 per team). Everyone wears a printed marker (open <b>/markers.html</b> to print). Aim the crosshair at an opponent's marker and tap FIRE. Camera needs HTTPS. Use paper markers only — never real weapons, never aim at faces. On iPhone: Share → Add to Home Screen for full screen.</div>
+ </div>
+</div>
+
+<div id="lobby" class="screen hidden">
+ <div class="card">
+  <div class="small" style="text-align:center">LOBBY · ROOM <b id="lobbyRoom"></b></div>
+  <div class="big" id="lobbyScore"></div>
+  <div class="cols"><div class="col RED"><h3>RED TEAM</h3><div id="colRED"></div></div><div class="col BLUE"><h3>BLUE TEAM</h3><div id="colBLUE"></div></div></div>
+  <div class="note" id="lobbyNote" style="text-align:center;margin:0 0 8px"></div>
+  <button class="primary" id="readyBtn" style="margin-top:0">I'M READY</button>
+  <div class="two"><button class="ghost" id="swapBtn">SWITCH TEAM</button><button class="ghost" id="showMarker">SHOW MY MARKER</button></div>
+  <div class="note">The round starts automatically when every player is ready and both teams have at least one player.</div>
+ </div>
+</div>
+
+<div id="endCard" class="screen hidden">
+ <div class="card">
+  <div class="big" id="endTitle"></div>
+  <div class="small" id="endSub" style="text-align:center"></div>
+  <div class="big" id="endScore" style="font-size:20px"></div>
+  <table><thead><tr><th>PLAYER</th><th>TEAM</th><th>K</th><th>D</th></tr></thead><tbody id="endBoard"></tbody></table>
+  <div class="note" id="endNext" style="text-align:center"></div>
+ </div>
+</div>
+
+<div id="markerView" class="hidden"><div id="markerBox"></div><h2 id="markerCap"></h2><div>Tap anywhere to close</div></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/vendor/cv.js"></script>
+<script src="/vendor/aruco.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{return localStorage.getItem(k)||d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const TOKEN=(()=>{try{let t=sessionStorage.getItem('dwcs_token');if(!t){t=Math.random().toString(36).slice(2)+Date.now().toString(36);sessionStorage.setItem('dwcs_token',t)}return t}catch(e){return Math.random().toString(36).slice(2)}})();
+const S={snap:null,phase:'MENU',offset:0,joined:false,room:'',name:'Player',team:'AUTO',
+  me:{marker:-1,team:'',hp:100,ammo:30,reloading:false},cfg:{MAG:30,FIRE_COOLDOWN_MS:280},lastEnd:null};
+let socket=null,stream=null,lastFire=0,lastLock=null,lastLockT=0,lastCd=-1;
+const cam=$('camera');
+
+/* ---------- sound (synthesised, no files) ---------- */
+const SFX=(()=>{let ctx=null,muted=false;
+ const init=()=>{try{ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')ctx.resume()}catch(e){}};
+ const tone=(f,d,type='square',v=.15,slide=0,when=0)=>{if(!ctx||muted)return;const t=ctx.currentTime+when,o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,f+slide),t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+d+.02)};
+ const noise=(d,v=.3,when=0)=>{if(!ctx||muted)return;const t=ctx.currentTime+when,n=Math.floor(ctx.sampleRate*d),b=ctx.createBuffer(1,n,ctx.sampleRate),a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*(1-i/n);const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=b;g.gain.value=v;s.connect(g);g.connect(ctx.destination);s.start(t)};
+ return{init,toggle(){muted=!muted;return muted},
+  shot(){noise(.13,.35);tone(190,.13,'sawtooth',.2,-130)},
+  hit(){tone(900,.08,'square',.16);tone(1300,.09,'square',.13,0,.07)},
+  kill(){tone(700,.1,'square',.16);tone(950,.1,'square',.16,0,.1);tone(1400,.25,'square',.16,0,.2)},
+  hurt(){tone(120,.28,'sawtooth',.3,-70);noise(.16,.2)},
+  reload(){tone(520,.05,'square',.1);tone(360,.05,'square',.1,0,.55);tone(760,.06,'square',.12,0,1.65)},
+  empty(){tone(220,.05,'square',.12)},
+  beep(hi){tone(hi?1100:620,hi?.45:.16,'sine',.25)},
+  win(){[523,659,784,1046].forEach((f,i)=>tone(f,.28,'triangle',.2,0,i*.14))},
+  lose(){[400,330,260,200].forEach((f,i)=>tone(f,.32,'sawtooth',.14,0,i*.18))}}})();
+
+/* ---------- camera + ArUco marker scanning ---------- */
+const detector=new AR.Detector({dictionaryName:'ARUCO_MIP_36h12',maxHammingDistance:3});
+const dc=document.createElement('canvas'),dx=dc.getContext('2d',{willReadFrequently:true});
+// Looks at the centre of the camera image (where the crosshair is) and returns the marker the crosshair is on, if any.
+function scan(maxW){
+ if(cam.readyState<2||!cam.videoWidth)return null;
+ const vw=cam.videoWidth,vh=cam.videoHeight,cw=Math.round(vw*.5),ch=Math.round(vh*.5);
+ const k=Math.min(1,maxW/cw),w=Math.round(cw*k),h=Math.round(ch*k);
+ if(dc.width!==w||dc.height!==h){dc.width=w;dc.height=h}
+ dx.drawImage(cam,(vw-cw)>>1,(vh-ch)>>1,cw,ch,0,0,w,h);
+ let ms;try{ms=detector.detect(dx.getImageData(0,0,w,h))}catch(e){return null}
+ let best=null;
+ for(const m of ms){const c=m.corners;let cx=0,cy=0,side=0;
+  for(let i=0;i<4;i++){cx+=c[i].x;cy+=c[i].y;side+=Math.hypot(c[i].x-c[(i+1)%4].x,c[i].y-c[(i+1)%4].y)}
+  cx/=4;cy/=4;side/=4;if(side<8)continue;
+  const dist=Math.hypot(cx-w/2,cy-h/2),score=dist/side;
+  if(score<=.8&&(!best||score<best.score))best={id:m.id,side,score};}
+ return best;
+}
+async function startCamera(){
+ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
+ cam.srcObject=stream;await cam.play().catch(()=>{});
+}
+function playerByMarker(id){return S.snap&&S.snap.players.find(p=>p.marker===id)}
+function lockLoop(){
+ if(S.phase==='LIVE'&&S.me.hp>0&&!document.hidden){
+  const t=scan(520),cross=$('cross'),lab=$('lockLabel');
+  const p=t&&playerByMarker(t.id);
+  if(p&&p.marker!==S.me.marker&&p.hp>0){lastLock=t;lastLockT=performance.now();
+   if(p.team!==S.me.team){cross.className='enemy';lab.style.color='#ff7b7b';lab.textContent='◎ '+p.name+' · '+p.hp+' HP'}
+   else{cross.className='friend';lab.style.color='#7dd3fc';lab.textContent='TEAMMATE · '+p.name}
+  }else{cross.className='';lab.textContent=''}
+ }
+ setTimeout(lockLoop,190);
+}
+
+/* ---------- small UI helpers ---------- */
+let sayTimer=0;
+function say(t,ms=1100){const e=$('status');e.textContent=t;clearTimeout(sayTimer);sayTimer=setTimeout(()=>{if(e.textContent===t)e.textContent=''},ms)}
+function flash(el,v){$(el).style.opacity=v;setTimeout(()=>$(el).style.opacity='0',el==='flash'?220:90)}
+function hitMarker(kill){const h=$('hitm');h.className=kill?'kill':'';h.style.opacity='1';setTimeout(()=>h.style.opacity='0',kill?500:220)}
+function teamColor(t){return t==='RED'?'var(--red)':'var(--blue)'}
+function renderMe(){
+ const m=S.me,hp=Math.max(0,m.hp);
+ $('hpText').textContent=hp;$('hpFill').style.width=hp+'%';$('hpFill').style.background=hp<30?'#ef4444':'#22c55e';
+ document.body.classList.toggle('low',hp>0&&hp<30&&S.phase==='LIVE');
+ document.documentElement.style.setProperty('--tc',teamColor(m.team));
+ $('myLabel').textContent=S.name+(m.team?' · '+m.team:'');
+ $('teamText').textContent=m.marker>=0?'#'+(m.marker+1):'—';
+ renderAmmo();
+}
+function renderAmmo(){$('ammoText').textContent=S.me.reloading?'RELOADING…':S.me.ammo+' / '+S.cfg.MAG;$('reload').disabled=S.me.reloading||S.me.ammo>=S.cfg.MAG}
+function fmt(ms){const s=Math.ceil(Math.max(0,ms)/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+const remaining=()=>S.snap?S.snap.endsAt-(Date.now()+S.offset):0;
+
+/* ---------- phase handling ---------- */
+function applyPhase(){
+ const ph=S.phase,show=(id,v)=>$(id).classList.toggle('hidden',!v);
+ show('lobby',ph==='LOBBY');show('endCard',ph==='ENDED');show('cdNum',ph==='COUNTDOWN');
+ show('hud',ph==='COUNTDOWN'||ph==='LIVE'||ph==='ENDED');
+ if(ph!=='LIVE'){$('cross').className='';$('lockLabel').textContent=''}
+ if(ph==='LOBBY')renderLobby();
+}
+function renderLobby(){
+ const s=S.snap;if(!s)return;
+ $('lobbyRoom').textContent=S.room;$('lobbyScore').innerHTML='<span class="R">RED '+s.scores.RED+'</span> : <span class="B">'+s.scores.BLUE+' BLUE</span>';
+ for(const t of['RED','BLUE']){
+  $('col'+t).innerHTML=s.players.filter(p=>p.team===t).sort((a,b)=>a.marker-b.marker).map(p=>
+   '<div class="pl'+(p.marker===S.me.marker?' me':'')+(p.connected?'':' off')+'"><span>#'+(p.marker+1)+' '+esc(p.name)+'</span><span class="'+(p.ready?'ok':'')+'">'+(p.ready?'✔':'…')+'</span></div>').join('')||'<div class="small">empty</div>';
+ }
+ const me=s.players.find(p=>p.marker===S.me.marker),on=s.players.filter(p=>p.connected);
+ const hasBoth=on.some(p=>p.team==='RED')&&on.some(p=>p.team==='BLUE');
+ $('readyBtn').textContent=me&&me.ready?'READY ✔ (tap to cancel)':"I'M READY";
+ $('readyBtn').style.background=me&&me.ready?'#0f766e':'#16a34a';
+ $('lobbyNote').textContent=hasBoth?(on.filter(p=>!p.ready).length+' player(s) not ready yet'):'Waiting for at least one player on each team…';
+}
+function renderEnd(){
+ const e=S.lastEnd;if(!e)return;
+ const won=e.winner===S.me.team;
+ $('endTitle').textContent=e.winner==='DRAW'?'DRAW':(won?'YOUR TEAM WINS!':'YOUR TEAM LOST');
+ $('endTitle').style.color=e.winner==='DRAW'?'#fbbf24':(won?'#4ade80':'#f87171');
+ $('endSub').textContent=e.reason+' · ROUND '+e.round;
+ $('endScore').innerHTML='<span class="R">RED '+e.scores.RED+'</span> : <span class="B">'+e.scores.BLUE+' BLUE</span>';
+ $('endBoard').innerHTML=e.board.map(p=>'<tr><td>'+esc(p.name)+'</td><td class="'+(p.team==='RED'?'R':'B')+'">'+p.team+'</td><td>'+p.kills+'</td><td>'+p.deaths+'</td></tr>').join('');
+}
+setInterval(()=>{
+ if(!S.snap||!S.joined)return;
+ const r=remaining();
+ if(S.phase==='LIVE'){$('timerText').textContent=fmt(r);$('roundLbl').textContent='ROUND '+S.snap.round;
+  $('scoreText').textContent='RED '+S.snap.scores.RED+' : '+S.snap.scores.BLUE+' BLUE'}
+ if(S.phase==='COUNTDOWN'){const n=Math.max(1,Math.ceil(r/1000));$('cdNum').textContent=n;if(n!==lastCd){lastCd=n;SFX.beep(false)}}
+ if(S.phase==='ENDED')$('endNext').textContent='Back to lobby in '+Math.max(0,Math.ceil(r/1000))+'s';
+ $('banner').textContent=(S.phase==='LIVE'&&S.me.hp<=0)?'ELIMINATED — WATCH YOUR TEAM':'';
+},200);
+
+/* ---------- networking ---------- */
+function connect(){
+ const base=$('server').value.trim().replace(/\/$/,'');
+ const opts={transports:['websocket','polling'],reconnectionDelay:500,reconnectionDelayMax:3000};
+ socket=base?io(base,opts):io(opts);
+ socket.on('connect',()=>{$('connection').textContent='ONLINE';socket.emit('join',{room:S.room,team:S.team,name:S.name,token:TOKEN})});
+ socket.on('joined',d=>{S.cfg=d.cfg||S.cfg;S.room=d.room;$('roomText').textContent='ROOM '+d.room;renderAmmo()});
+ socket.on('you',d=>{Object.assign(S.me,d);renderMe();if(S.phase==='LOBBY')renderLobby()});
+ socket.on('state',st=>{
+  S.snap=st;S.offset=st.now-Date.now();
+  const me=st.players.find(p=>p.marker===S.me.marker);if(me){S.me.hp=me.hp;S.me.team=me.team}
+  if(st.phase!==S.phase){S.phase=st.phase;lastCd=-1;applyPhase();if(S.phase==='ENDED')renderEnd()}
+  else if(S.phase==='LOBBY')renderLobby();
+  renderMe();
+ });
+ socket.on('live',()=>{say('GO!',1200);SFX.beep(true)});
+ socket.on('ammo',a=>{const was=S.me.reloading;S.me.ammo=a.ammo;S.me.reloading=a.reloading;renderAmmo();if(a.reloading&&!was)SFX.reload()});
+ socket.on('hurt',h=>{S.me.hp=h.hp;renderMe();flash('flash','1');navigator.vibrate?.([120,40,120]);SFX.hurt();say('HIT BY '+h.from.toUpperCase(),900)});
+ socket.on('shotResult',r=>{
+  if(r.result==='HIT'){SFX.hit();hitMarker(false);say('HIT · '+r.name.toUpperCase()+' '+r.hp+' HP',700)}
+  else if(r.result==='KILL'){SFX.kill();hitMarker(true);say('ELIMINATED '+r.name.toUpperCase(),1200);navigator.vibrate?.(60)}
+  else if(r.result==='FRIENDLY')say('THAT IS YOUR TEAMMATE!',800);
+  else if(r.result==='PROTECTED')say('TARGET IS SHIELDED',800);
+  else if(r.result==='MISS')say('MISS',500);
+  else if(r.result==='EMPTY'){SFX.empty();say('RELOAD!',800)}
+  else if(r.result==='RELOADING')say('RELOADING…',600);
+ });
+ socket.on('kill',k=>{const d=document.createElement('div');d.innerHTML='<span class="'+k.killerTeam[0]+'">'+esc(k.killer)+'</span> ✖ <span class="'+k.victimTeam[0]+'">'+esc(k.victim)+'</span>';$('killfeed').appendChild(d);setTimeout(()=>d.remove(),5200);while($('killfeed').children.length>4)$('killfeed').firstChild.remove()});
+ socket.on('roundEnd',e=>{S.lastEnd=e;renderEnd();(e.winner===S.me.team?SFX.win:SFX.lose)()});
+ socket.on('disconnect',()=>{$('connection').textContent='RECONNECTING…';say('CONNECTION LOST',1500)});
+ socket.on('errorMessage',m=>{say(m,2500);alert(m)});
+}
+
+/* ---------- actions ---------- */
+function fire(){
+ if(!socket||!socket.connected)return say('NOT CONNECTED');
+ if(S.phase!=='LIVE')return;
+ if(S.me.hp<=0)return say('YOU ARE ELIMINATED',700);
+ if(S.me.reloading)return say('RELOADING…',500);
+ if(S.me.ammo<=0){SFX.empty();return say('RELOAD!',700)}
+ const now=performance.now();if(now-lastFire<S.cfg.FIRE_COOLDOWN_MS)return;lastFire=now;
+ SFX.shot();flash('muzzle','1');navigator.vibrate?.(25);
+ S.me.ammo--;renderAmmo();
+ const t=scan(760)||(now-lastLockT<220?lastLock:null);   // high-resolution look at the crosshair at the moment of the shot
+ socket.emit('fire',{marker:t?t.id:null});
+}
+$('fire').addEventListener('pointerdown',e=>{e.preventDefault();fire()});
+$('reload').onclick=()=>socket&&socket.emit('reload');
+$('readyBtn').onclick=()=>{const me=S.snap&&S.snap.players.find(p=>p.marker===S.me.marker);socket.emit('ready',!(me&&me.ready))};
+$('swapBtn').onclick=()=>socket.emit('setTeam',S.me.team==='RED'?'BLUE':'RED');
+$('muteBtn').onclick=()=>{$('muteBtn').textContent=SFX.toggle()?'🔇':'🔊'};
+$('showMarker').onclick=()=>{
+ if(S.me.marker<0)return;
+ $('markerBox').innerHTML=new AR.Dictionary('ARUCO_MIP_36h12').generateSVG(S.me.marker);
+ $('markerCap').textContent=S.me.team+' #'+(S.me.marker+1)+' · '+S.name;$('markerView').classList.remove('hidden');
+};
+$('markerView').onclick=()=>$('markerView').classList.add('hidden');
+
+let wake=null;
+async function keepAwake(){try{if('wakeLock' in navigator)wake=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.joined)keepAwake()});
+
+$('join').onclick=async()=>{
+ S.name=$('name').value.trim()||'Player';S.team=$('team').value;S.room=($('room').value.trim().toUpperCase()||'WINRADS1');
+ store.set('dwcs_name',S.name);store.set('dwcs_room',S.room);store.set('dwcs_server',$('server').value.trim());
+ SFX.init();
+ try{await startCamera()}catch(e){alert('Camera permission is needed. Open this page in Chrome/Safari over HTTPS and allow the camera.');return}
+ try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen({navigationUI:'hide'}).catch(()=>{})}catch(e){}
+ keepAwake();S.joined=true;$('start').classList.add('hidden');S.phase='LOBBY';applyPhase();connect();lockLoop();
+};
+$('name').value=store.get('dwcs_name','Player');$('room').value=store.get('dwcs_room','WINRADS1');$('server').value=store.get('dwcs_server','');
+
+/* ---------- install as app ---------- */
+let installEvt=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;$('installBtn').classList.remove('hidden')});
+$('installBtn').onclick=async()=>{if(!installEvt)return;installEvt.prompt();await installEvt.userChoice;installEvt=null;$('installBtn').classList.add('hidden')};
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('/sw.js').catch(()=>{});
+</script>
+</body></html>

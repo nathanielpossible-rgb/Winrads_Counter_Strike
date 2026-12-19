@@ -21,6 +21,15 @@ body{margin:0;background:#070b12;color:#fff;font:15px system-ui,Arial;overflow:h
 #muzzle{position:fixed;inset:0;z-index:4;pointer-events:none;background:radial-gradient(circle at 50% 100%,#ffd36688,transparent 55%);opacity:0;transition:opacity .08s}
 body.low #shade{background:radial-gradient(circle,transparent 45%,#7f1d1dcc 100%);animation:pulse 1s infinite}
 @keyframes pulse{50%{opacity:.55}}
+#boxes{position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+#aiState{font-size:10px;color:#9fb0c8;letter-spacing:.06em;margin-top:2px}
+#gun{position:fixed;right:-4vw;bottom:-4vh;width:min(62vw,240px);z-index:1;pointer-events:none;transform-origin:62% 100%;
+ transform:translateY(calc(var(--dip,0)*72%)) rotate(calc(-8deg + var(--dip,0)*24deg));transition:transform .12s ease-out;filter:drop-shadow(0 10px 12px #000b)}
+#gun.recoil{transform:translateY(18px) rotate(-11deg) scale(1.05)}
+#gun svg{width:100%;height:auto;display:block;overflow:visible}
+#mf{opacity:0;transition:opacity .05s}#gun.recoil #mf{opacity:1}
+#hint{position:absolute;left:0;right:0;bottom:calc(138px + env(safe-area-inset-bottom));text-align:center;font-weight:900;font-size:13px;letter-spacing:.08em;color:#fde68a;text-shadow:0 2px 4px #000}
+.P{color:#fbbf24}
 #hud{position:fixed;inset:0;z-index:2;display:flex;flex-direction:column;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));pointer-events:none}
 .row{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
 .panel{background:#101827d9;border:1px solid #ffffff26;border-radius:12px;padding:8px 11px;backdrop-filter:blur(8px)}
@@ -83,16 +92,37 @@ table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}td,th{p
 </style>
 </head>
 <body>
-<video id="camera" autoplay playsinline muted></video><div id="shade"></div><div id="flash"></div><div id="muzzle"></div>
+<video id="camera" autoplay playsinline muted></video><div id="shade"></div><div id="flash"></div><div id="muzzle"></div><canvas id="boxes"></canvas>
 
+<div id="gun" class="hidden"><svg viewBox="0 -60 300 440" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <defs>
+  <linearGradient id="gs" x1="0" x2="1"><stop offset="0" stop-color="#262c33"/><stop offset=".45" stop-color="#6a7683"/><stop offset="1" stop-color="#20252b"/></linearGradient>
+  <linearGradient id="gf" x1="0" x2="1"><stop offset="0" stop-color="#171a1e"/><stop offset=".55" stop-color="#3b434c"/><stop offset="1" stop-color="#15181b"/></linearGradient>
+  <linearGradient id="gl" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#4a4f36"/><stop offset="1" stop-color="#23261a"/></linearGradient>
+  <radialGradient id="gm"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#ffe27a"/><stop offset="1" stop-color="#ff8a00" stop-opacity="0"/></radialGradient>
+ </defs>
+ <path d="M126 24 L174 24 L200 252 L100 252 Z" fill="url(#gs)" stroke="#080a0c" stroke-width="3" stroke-linejoin="round"/>
+ <path d="M150 30 L150 248" stroke="#0e1114" stroke-width="2" opacity=".55"/>
+ <g stroke="#0e1114" stroke-width="3" opacity=".7"><path d="M112 196h18M112 210h18M112 224h18M170 196h18M170 210h18M170 224h18"/></g>
+ <rect x="134" y="8" width="32" height="22" rx="4" fill="#14171b" stroke="#080a0c" stroke-width="2"/><ellipse cx="150" cy="12" rx="9" ry="4" fill="#000"/>
+ <rect x="146" y="-6" width="8" height="16" rx="2" fill="#e8eef5" stroke="#080a0c" stroke-width="1.5"/>
+ <rect x="106" y="236" width="28" height="18" rx="2" fill="#14171b" stroke="#080a0c" stroke-width="1.5"/><rect x="166" y="236" width="28" height="18" rx="2" fill="#14171b" stroke="#080a0c" stroke-width="1.5"/>
+ <circle cx="120" cy="240" r="3" fill="#e8eef5"/><circle cx="180" cy="240" r="3" fill="#e8eef5"/>
+ <path d="M100 252 L200 252 L222 334 L78 334 Z" fill="url(#gf)" stroke="#080a0c" stroke-width="3" stroke-linejoin="round"/>
+ <path d="M62 326 Q50 392 104 392 L196 392 Q250 392 238 326 Q224 288 196 292 L104 292 Q76 288 62 326 Z" fill="url(#gl)" stroke="#12140c" stroke-width="3"/>
+ <g stroke="#12140c" stroke-width="3" fill="none" opacity=".75"><path d="M92 330Q92 350 98 364M124 334Q124 354 128 368M176 334Q176 354 172 368M208 330Q208 350 202 364"/></g>
+ <path d="M92 296 Q58 270 80 238 Q104 256 122 282 Z" fill="#363b27" stroke="#12140c" stroke-width="3" stroke-linejoin="round"/>
+ <g id="mf"><polygon points="150,-70 160,-30 196,-52 170,-18 214,-10 168,2 190,36 150,12 110,36 132,2 86,-10 130,-18 104,-52 140,-30" fill="url(#gm)"/></g>
+</svg></div>
 <div id="hud" class="hidden">
  <div class="row">
   <div class="panel team" id="meP"><div class="small" id="myLabel">PLAYER</div><div class="value"><span id="hpText">100</span> HP</div><div class="meter"><div id="hpFill" class="fill"></div></div></div>
   <div class="panel" id="timerP"><div class="small" id="roundLbl">ROUND 1</div><div class="value" id="timerText">0:00</div><div class="small" id="scoreText">RED 0 : 0 BLUE</div></div>
-  <div class="panel" id="roomP"><button id="muteBtn" aria-label="Sound">🔊</button><div class="small" id="roomText">ROOM</div></div>
+  <div class="panel" id="roomP"><button id="muteBtn" aria-label="Sound">🔊</button><div class="small" id="roomText">ROOM</div><div id="aiState">TARGETING …</div></div>
  </div>
  <div id="killfeed"></div>
  <div id="banner"></div>
+ <div id="hint"></div>
  <div id="cross"><i class="v1"></i><i class="v2"></i><i class="h1"></i><i class="h2"></i><i id="dot"></i><div id="lockLabel"></div></div>
  <div id="hitm"></div>
  <div id="status"></div>
@@ -109,12 +139,13 @@ table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}td,th{p
  <div class="card">
   <h1><small>DON WINRAD'S</small>COUNTER <span>STRIKE</span></h1><div class="tag">TACTICAL ARENA · MULTIPLAYER</div>
   <label>Player name</label><input id="name" maxlength="18" placeholder="Enter player name" value="Player" autocomplete="off">
-  <label>Team</label><select id="team"><option value="AUTO">AUTO (balanced)</option><option value="BLUE">BLUE TEAM</option><option value="RED">RED TEAM</option></select>
+  <label>Game mode</label><select id="mode"><option value="FFA">FREE-FOR-ALL — no shirts, no markers</option><option value="TEAMS">TEAMS — RED vs BLUE (wear your team colour)</option></select>
+  <div id="teamWrap" class="hidden"><label>Team</label><select id="team"><option value="AUTO">AUTO (balanced)</option><option value="BLUE">BLUE TEAM</option><option value="RED">RED TEAM</option></select></div>
   <label>Room code</label><input id="room" maxlength="16" value="WINRADS1" autocomplete="off" autocapitalize="characters">
   <details><summary>Advanced: server address</summary><input id="server" value="" placeholder="Leave blank to use this site"></details>
   <button class="primary" id="join">JOIN GAME &amp; ENABLE CAMERA</button>
   <button id="installBtn" class="hidden">INSTALL AS APP</button>
-  <div class="note">Up to 10 players (5 per team). Everyone wears a printed marker (open <b>/markers.html</b> to print). Aim the crosshair at an opponent's marker and tap FIRE. Camera needs HTTPS. Use paper markers only — never real weapons, never aim at faces. On iPhone: Share → Add to Home Screen for full screen.</div>
+  <div class="note">Up to 10 players (5 per team). The camera finds people automatically: put the crosshair on an opponent and tap FIRE. Free-for-all needs nothing but your phone. In Teams mode wear a RED or BLUE shirt. Markers (<b>/markers.html</b>) are optional and give exact hits. <b>Reload: point the camera at the ground.</b> Camera needs HTTPS. Use paper markers only — never real weapons, never aim at faces. On iPhone: Share → Add to Home Screen for full screen.</div>
  </div>
 </div>
 
@@ -122,11 +153,12 @@ table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}td,th{p
  <div class="card">
   <div class="small" style="text-align:center">LOBBY · ROOM <b id="lobbyRoom"></b></div>
   <div class="big" id="lobbyScore"></div>
-  <div class="cols"><div class="col RED"><h3>RED TEAM</h3><div id="colRED"></div></div><div class="col BLUE"><h3>BLUE TEAM</h3><div id="colBLUE"></div></div></div>
-  <div class="note" id="lobbyNote" style="text-align:center;margin:0 0 8px"></div>
+  <div class="col ffa hidden" id="ffaList" style="margin:12px 0;border-color:#fbbf24"></div>
+  <div class="cols" id="colsWrap"><div class="col RED"><h3>RED TEAM</h3><div id="colRED"></div></div><div class="col BLUE"><h3>BLUE TEAM</h3><div id="colBLUE"></div></div></div>
+  <div class="note" id="lobbyNote" style="text-align:center;margin:0 0 4px"></div><div class="note" id="aiLobby" style="text-align:center;margin:0 0 8px">Auto-targeting AI: …</div>
   <button class="primary" id="readyBtn" style="margin-top:0">I'M READY</button>
   <div class="two"><button class="ghost" id="swapBtn">SWITCH TEAM</button><button class="ghost" id="showMarker">SHOW MY MARKER</button></div>
-  <div class="note">The round starts automatically when every player is ready and both teams have at least one player.</div>
+  <div class="note">The round starts automatically when every player is ready (at least 2 players; in Teams mode both teams need a player).</div>
  </div>
 </div>
 
@@ -145,12 +177,13 @@ table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}td,th{p
 <script src="/socket.io/socket.io.js"></script>
 <script src="/vendor/cv.js"></script>
 <script src="/vendor/aruco.js"></script>
+<script src="/vendor/human/human.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{return localStorage.getItem(k)||d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const TOKEN=(()=>{try{let t=sessionStorage.getItem('dwcs_token');if(!t){t=Math.random().toString(36).slice(2)+Date.now().toString(36);sessionStorage.setItem('dwcs_token',t)}return t}catch(e){return Math.random().toString(36).slice(2)}})();
-const S={snap:null,phase:'MENU',offset:0,joined:false,room:'',name:'Player',team:'AUTO',
+const S={snap:null,phase:'MENU',mode:'FFA',offset:0,joined:false,room:'',name:'Player',team:'AUTO',
   me:{marker:-1,team:'',hp:100,ammo:30,reloading:false},cfg:{MAG:30,FIRE_COOLDOWN_MS:280},lastEnd:null};
 let socket=null,stream=null,lastFire=0,lastLock=null,lastLockT=0,lastCd=-1;
 const cam=$('camera');
@@ -197,14 +230,94 @@ async function startCamera(){
 function playerByMarker(id){return S.snap&&S.snap.players.find(p=>p.marker===id)}
 function lockLoop(){
  if(S.phase==='LIVE'&&S.me.hp>0&&!document.hidden){
-  const t=scan(520),cross=$('cross'),lab=$('lockLabel');
-  const p=t&&playerByMarker(t.id);
-  if(p&&p.marker!==S.me.marker&&p.hp>0){lastLock=t;lastLockT=performance.now();
-   if(p.team!==S.me.team){cross.className='enemy';lab.style.color='#ff7b7b';lab.textContent='◎ '+p.name+' · '+p.hp+' HP'}
-   else{cross.className='friend';lab.style.color='#7dd3fc';lab.textContent='TEAMMATE · '+p.name}
-  }else{cross.className='';lab.textContent=''}
+  const t=scan(520),p=t&&playerByMarker(t.id);
+  if(p&&p.marker!==S.me.marker&&p.hp>0){lastLock=t;lastLockT=performance.now();S.mLock={p,t:lastLockT}}else S.mLock=null;
+  renderAim();
  }
  setTimeout(lockLoop,190);
+}
+// One crosshair state from two sources: exact marker (knows the player) or auto-detected person (knows the team colour).
+const aimTTL=()=>Math.max(800,detMs*2.2+200);   // slower phones keep a detection valid for longer
+function renderAim(){
+ const cross=$('cross'),lab=$('lockLabel'),now=performance.now();
+ const m=S.mLock&&now-S.mLock.t<400?S.mLock.p:null,a=!m&&S.aLock&&now-S.aLock.t<aimTTL()?S.aLock:null;
+ const set=(cls,col,txt)=>{cross.className=cls;lab.style.color=col;lab.textContent=txt};
+ if(m){m.team!==S.me.team?set('enemy','#ff7b7b','◎ '+m.name+' · '+m.hp+' HP'):set('friend','#7dd3fc','TEAMMATE · '+m.name)}
+ else if(a){a.team===S.me.team?set('friend','#7dd3fc','TEAMMATE'):set('enemy','#ff7b7b','◎ '+(a.team==='?'?'TARGET':a.team+' PLAYER'))}
+ else set('','','');
+}
+
+/* ---------- auto-detect opponents (on-device person detection + shirt colour) ---------- */
+const boxCv=$('boxes'),bx=boxCv.getContext('2d'),sm=document.createElement('canvas'),smx=sm.getContext('2d',{willReadFrequently:true});
+sm.width=192;sm.height=108;
+const lb=document.createElement('canvas'),lbx=lb.getContext('2d');lb.width=lb.height=512;   // letterboxed square input keeps people un-squashed
+function sizeBoxes(){boxCv.width=innerWidth;boxCv.height=innerHeight}
+addEventListener('resize',sizeBoxes);sizeBoxes();
+let human=null,aiOn=false,detMs=150,lastSeenSent=0,lastSeenNull=true;
+function setAI(t){$('aiState').textContent='TARGETING '+t;$('aiLobby').textContent='Auto-targeting AI: '+t}
+// Look at the torso of a detected person and decide RED, BLUE or '?' (unknown colour).
+function classify(b){
+ const x0=Math.max(0,Math.floor((b.x+b.w*.25)*192)),x1=Math.min(192,Math.ceil((b.x+b.w*.75)*192));
+ const y0=Math.max(0,Math.floor((b.y+b.h*.2)*108)),y1=Math.min(108,Math.ceil((b.y+b.h*.55)*108));
+ const w=x1-x0,h=y1-y0;if(w<2||h<2)return '?';
+ const d=smx.getImageData(x0,y0,w,h).data;let r=0,bl=0;
+ for(let i=0;i<d.length;i+=4){const R=d[i],G=d[i+1],B=d[i+2];
+  if(R>110&&R>G*1.6&&R>B*1.6)r++;else if(B>100&&B>R*1.35&&B>G*1.1)bl++}
+ const n=w*h,fr=r/n,fb=bl/n;
+ if(fr>.12&&fr>fb*1.4)return 'RED';if(fb>.12&&fb>fr*1.4)return 'BLUE';return '?';
+}
+function onPeople(objs){
+ const now=performance.now();smx.drawImage(cam,0,0,192,108);
+ const ppl=[];
+ const vw=cam.videoWidth,vh=cam.videoHeight,k=512/Math.max(vw,vh),dw=vw*k,dh=vh*k,ox=(512-dw)/2,oy=(512-dh)/2;
+ for(const o of objs){if(o.label!=='person')continue;
+  // convert from letterboxed-square coordinates back to camera-frame coordinates (0..1)
+  const[lx,ly,lw,lh]=o.boxRaw,x=Math.max(0,(lx*512-ox)/dw),y=Math.max(0,(ly*512-oy)/dh),w=Math.min(1-x,lw*512/dw),h=Math.min(1-y,lh*512/dh);
+  if(w*h<.008)continue;ppl.push({x,y,w,h,team:S.mode==='FFA'?'?':classify({x,y,w,h})})}
+ S.people=ppl;
+ let best=null,near=null;
+ for(const p of ppl){const pad=.03;
+  if(.5>=p.x-pad&&.5<=p.x+p.w+pad&&.5>=p.y-pad&&.5<=p.y+p.h+pad&&(!best||p.w*p.h<best.w*best.h))best=p;
+  const off=Math.hypot(p.x+p.w/2-.5,p.y+p.h/2-.5);if(!near||off<near.off)near={team:p.team,off}}
+ S.aLock=best?{team:best.team,t:now}:null;
+ drawBoxes();renderAim();sendSeen(near);
+}
+function drawBoxes(){
+ bx.clearRect(0,0,boxCv.width,boxCv.height);
+ if(S.phase!=='LIVE'||!cam.videoWidth||S.me.hp<=0)return;
+ const W=boxCv.width,H=boxCv.height,vw=cam.videoWidth,vh=cam.videoHeight,sc=Math.max(W/vw,H/vh),ox=(W-vw*sc)/2,oy=(H-vh*sc)/2;
+ bx.font='bold 11px system-ui';
+ for(const p of S.people){
+  const x=ox+p.x*vw*sc,y=oy+p.y*vh*sc,w=p.w*vw*sc,h=p.h*vh*sc,friend=p.team===S.me.team,col=friend?'#38bdf8':'#ff4d4d';
+  bx.strokeStyle=col;bx.fillStyle=col;bx.lineWidth=2;bx.setLineDash(friend?[6,4]:[]);bx.strokeRect(x,y,w,h);
+  bx.fillText(friend?'TEAMMATE':(p.team==='?'?'TARGET':'ENEMY'),x+3,y+13);
+ }
+}
+// Tell the server what this phone currently sees, so it can work out WHO was hit when a shooter has no marker on target.
+function sendSeen(near){
+ if(S.phase!=='LIVE'||!socket||!socket.connected)return;const now=performance.now();
+ if(near){if(now-lastSeenSent>350){lastSeenSent=now;lastSeenNull=false;socket.emit('seen',{team:near.team,off:+near.off.toFixed(3)})}}
+ else if(!lastSeenNull){lastSeenNull=true;socket.emit('seen',{team:null,off:1})}
+}
+async function aiLoop(){
+ if(aiOn&&S.phase==='LIVE'&&!document.hidden&&cam.readyState>=2){
+  try{lbx.fillStyle='#000';lbx.fillRect(0,0,512,512);const k=512/Math.max(cam.videoWidth,cam.videoHeight),dw=cam.videoWidth*k,dh=cam.videoHeight*k;lbx.drawImage(cam,(512-dw)/2,(512-dh)/2,dw,dh);
+   const t0=performance.now(),r=await human.detect(lb);detMs=detMs*.7+(performance.now()-t0)*.3;onPeople(r.object||[])}catch(e){}
+ }else if(S.people&&S.people.length){S.people=[];S.aLock=null;drawBoxes()}
+ setTimeout(aiLoop,50);
+}
+async function initAI(){
+ setAI('LOADING…');
+ for(const backend of['webgl','cpu']){
+  try{
+   human=new Human.Human({backend,modelBasePath:'/vendor/human/models/',debug:false,cacheSensitivity:0,
+    face:{enabled:false},body:{enabled:false},hand:{enabled:false},gesture:{enabled:false},segmentation:{enabled:false},filter:{enabled:false},
+    object:{enabled:true,modelPath:'centernet.json',minConfidence:.3,maxDetected:8,skipFrames:0}});
+   await human.load();lbx.drawImage(cam,0,0,512,512);await human.detect(lb);   // first run compiles the model
+   aiOn=true;setAI('ON');aiLoop();return;
+  }catch(e){console.warn('AI backend failed:',backend,e)}
+ }
+ setAI('OFF (markers only)');
 }
 
 /* ---------- small UI helpers ---------- */
@@ -212,13 +325,13 @@ let sayTimer=0;
 function say(t,ms=1100){const e=$('status');e.textContent=t;clearTimeout(sayTimer);sayTimer=setTimeout(()=>{if(e.textContent===t)e.textContent=''},ms)}
 function flash(el,v){$(el).style.opacity=v;setTimeout(()=>$(el).style.opacity='0',el==='flash'?220:90)}
 function hitMarker(kill){const h=$('hitm');h.className=kill?'kill':'';h.style.opacity='1';setTimeout(()=>h.style.opacity='0',kill?500:220)}
-function teamColor(t){return t==='RED'?'var(--red)':'var(--blue)'}
+function teamColor(t){return S.mode==='FFA'?'var(--green)':(t==='RED'?'var(--red)':'var(--blue)')}
 function renderMe(){
  const m=S.me,hp=Math.max(0,m.hp);
  $('hpText').textContent=hp;$('hpFill').style.width=hp+'%';$('hpFill').style.background=hp<30?'#ef4444':'#22c55e';
  document.body.classList.toggle('low',hp>0&&hp<30&&S.phase==='LIVE');
  document.documentElement.style.setProperty('--tc',teamColor(m.team));
- $('myLabel').textContent=S.name+(m.team?' · '+m.team:'');
+ $('myLabel').textContent=S.name+(S.mode==='TEAMS'&&m.team?' · '+m.team:'');
  $('teamText').textContent=m.marker>=0?'#'+(m.marker+1):'—';
  renderAmmo();
 }
@@ -230,37 +343,48 @@ const remaining=()=>S.snap?S.snap.endsAt-(Date.now()+S.offset):0;
 function applyPhase(){
  const ph=S.phase,show=(id,v)=>$(id).classList.toggle('hidden',!v);
  show('lobby',ph==='LOBBY');show('endCard',ph==='ENDED');show('cdNum',ph==='COUNTDOWN');
- show('hud',ph==='COUNTDOWN'||ph==='LIVE'||ph==='ENDED');
- if(ph!=='LIVE'){$('cross').className='';$('lockLabel').textContent=''}
+ show('hud',ph==='COUNTDOWN'||ph==='LIVE'||ph==='ENDED');show('gun',ph==='COUNTDOWN'||ph==='LIVE');
+ if(ph!=='LIVE'){$('cross').className='';$('lockLabel').textContent='';S.mLock=S.aLock=null;S.people=[];bx.clearRect(0,0,boxCv.width,boxCv.height)}
  if(ph==='LOBBY')renderLobby();
 }
 function renderLobby(){
  const s=S.snap;if(!s)return;
- $('lobbyRoom').textContent=S.room;$('lobbyScore').innerHTML='<span class="R">RED '+s.scores.RED+'</span> : <span class="B">'+s.scores.BLUE+' BLUE</span>';
- for(const t of['RED','BLUE']){
-  $('col'+t).innerHTML=s.players.filter(p=>p.team===t).sort((a,b)=>a.marker-b.marker).map(p=>
-   '<div class="pl'+(p.marker===S.me.marker?' me':'')+(p.connected?'':' off')+'"><span>#'+(p.marker+1)+' '+esc(p.name)+'</span><span class="'+(p.ready?'ok':'')+'">'+(p.ready?'✔':'…')+'</span></div>').join('')||'<div class="small">empty</div>';
- }
+ const ffa=S.mode==='FFA';
+ $('lobbyRoom').textContent=S.room;
+ $('colsWrap').classList.toggle('hidden',ffa);$('ffaList').classList.toggle('hidden',!ffa);$('swapBtn').classList.toggle('hidden',ffa);
  const me=s.players.find(p=>p.marker===S.me.marker),on=s.players.filter(p=>p.connected);
- const hasBoth=on.some(p=>p.team==='RED')&&on.some(p=>p.team==='BLUE');
+ if(ffa){
+  $('lobbyScore').innerHTML='<span class="P">FREE-FOR-ALL</span>';
+  $('ffaList').innerHTML='<h3 style="margin:0 0 6px;font-size:13px;letter-spacing:.1em;color:#fbbf24">PLAYERS</h3>'+s.players.slice().sort((a,b)=>a.marker-b.marker).map(p=>
+   '<div class="pl'+(p.marker===S.me.marker?' me':'')+(p.connected?'':' off')+'"><span>'+esc(p.name)+(s.scores[p.name]?' · '+s.scores[p.name]+' win'+(s.scores[p.name]>1?'s':''):'')+'</span><span class="'+(p.ready?'ok':'')+'">'+(p.ready?'✔':'…')+'</span></div>').join('');
+  $('lobbyNote').textContent=on.length>=2?(on.filter(p=>!p.ready).length+' player(s) not ready yet'):'Waiting for at least 2 players…';
+ }else{
+  $('lobbyScore').innerHTML='<span class="R">RED '+(s.scores.RED||0)+'</span> : <span class="B">'+(s.scores.BLUE||0)+' BLUE</span>';
+  for(const t of['RED','BLUE']){
+   $('col'+t).innerHTML=s.players.filter(p=>p.team===t).sort((a,b)=>a.marker-b.marker).map(p=>
+    '<div class="pl'+(p.marker===S.me.marker?' me':'')+(p.connected?'':' off')+'"><span>#'+(p.marker+1)+' '+esc(p.name)+'</span><span class="'+(p.ready?'ok':'')+'">'+(p.ready?'✔':'…')+'</span></div>').join('')||'<div class="small">empty</div>';
+  }
+  const hasBoth=on.some(p=>p.team==='RED')&&on.some(p=>p.team==='BLUE');
+  $('lobbyNote').textContent=hasBoth?(on.filter(p=>!p.ready).length+' player(s) not ready yet'):'Waiting for at least one player on each team…';
+ }
  $('readyBtn').textContent=me&&me.ready?'READY ✔ (tap to cancel)':"I'M READY";
  $('readyBtn').style.background=me&&me.ready?'#0f766e':'#16a34a';
- $('lobbyNote').textContent=hasBoth?(on.filter(p=>!p.ready).length+' player(s) not ready yet'):'Waiting for at least one player on each team…';
 }
+const iWon=e=>e.mode==='FFA'?e.winnerMarker===S.me.marker:e.winner===S.me.team;
 function renderEnd(){
  const e=S.lastEnd;if(!e)return;
- const won=e.winner===S.me.team;
- $('endTitle').textContent=e.winner==='DRAW'?'DRAW':(won?'YOUR TEAM WINS!':'YOUR TEAM LOST');
+ const ffa=e.mode==='FFA',won=iWon(e);
+ $('endTitle').textContent=e.winner==='DRAW'?'DRAW':(ffa?(won?'YOU WIN!':esc(e.winnerName)+' WINS'):(won?'YOUR TEAM WINS!':'YOUR TEAM LOST'));
  $('endTitle').style.color=e.winner==='DRAW'?'#fbbf24':(won?'#4ade80':'#f87171');
  $('endSub').textContent=e.reason+' · ROUND '+e.round;
- $('endScore').innerHTML='<span class="R">RED '+e.scores.RED+'</span> : <span class="B">'+e.scores.BLUE+' BLUE</span>';
- $('endBoard').innerHTML=e.board.map(p=>'<tr><td>'+esc(p.name)+'</td><td class="'+(p.team==='RED'?'R':'B')+'">'+p.team+'</td><td>'+p.kills+'</td><td>'+p.deaths+'</td></tr>').join('');
+ $('endScore').innerHTML=ffa?'<span class="P">'+Object.entries(e.scores).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([n,v])=>esc(n)+' '+v).join(' · ')+'</span>':'<span class="R">RED '+e.scores.RED+'</span> : <span class="B">'+e.scores.BLUE+' BLUE</span>';
+ $('endBoard').innerHTML=e.board.map(p=>'<tr><td>'+esc(p.name)+'</td><td class="'+(p.team==='RED'?'R':'B')+'">'+(p.team||'')+'</td><td>'+p.kills+'</td><td>'+p.deaths+'</td></tr>').join('');
 }
 setInterval(()=>{
  if(!S.snap||!S.joined)return;
  const r=remaining();
  if(S.phase==='LIVE'){$('timerText').textContent=fmt(r);$('roundLbl').textContent='ROUND '+S.snap.round;
-  $('scoreText').textContent='RED '+S.snap.scores.RED+' : '+S.snap.scores.BLUE+' BLUE'}
+  $('scoreText').textContent=S.mode==='FFA'?'ALIVE '+S.snap.players.filter(p=>p.hp>0).length+' / '+S.snap.players.length:'RED '+(S.snap.scores.RED||0)+' : '+(S.snap.scores.BLUE||0)+' BLUE'}
  if(S.phase==='COUNTDOWN'){const n=Math.max(1,Math.ceil(r/1000));$('cdNum').textContent=n;if(n!==lastCd){lastCd=n;SFX.beep(false)}}
  if(S.phase==='ENDED')$('endNext').textContent='Back to lobby in '+Math.max(0,Math.ceil(r/1000))+'s';
  $('banner').textContent=(S.phase==='LIVE'&&S.me.hp<=0)?'ELIMINATED — WATCH YOUR TEAM':'';
@@ -271,8 +395,8 @@ function connect(){
  const base=$('server').value.trim().replace(/\/$/,'');
  const opts={transports:['websocket','polling'],reconnectionDelay:500,reconnectionDelayMax:3000};
  socket=base?io(base,opts):io(opts);
- socket.on('connect',()=>{$('connection').textContent='ONLINE';socket.emit('join',{room:S.room,team:S.team,name:S.name,token:TOKEN})});
- socket.on('joined',d=>{S.cfg=d.cfg||S.cfg;S.room=d.room;$('roomText').textContent='ROOM '+d.room;renderAmmo()});
+ socket.on('connect',()=>{$('connection').textContent='ONLINE';socket.emit('join',{room:S.room,team:S.team,name:S.name,token:TOKEN,mode:S.mode})});
+ socket.on('joined',d=>{S.mode=d.mode||S.mode;S.cfg=d.cfg||S.cfg;S.room=d.room;$('roomText').textContent='ROOM '+d.room;renderAmmo()});
  socket.on('you',d=>{Object.assign(S.me,d);renderMe();if(S.phase==='LOBBY')renderLobby()});
  socket.on('state',st=>{
   S.snap=st;S.offset=st.now-Date.now();
@@ -289,12 +413,12 @@ function connect(){
   else if(r.result==='KILL'){SFX.kill();hitMarker(true);say('ELIMINATED '+r.name.toUpperCase(),1200);navigator.vibrate?.(60)}
   else if(r.result==='FRIENDLY')say('THAT IS YOUR TEAMMATE!',800);
   else if(r.result==='PROTECTED')say('TARGET IS SHIELDED',800);
-  else if(r.result==='MISS')say('MISS',500);
+  else if(r.result==='MISS')say(r.why==='NOT_CONFIRMED'?'NOT CONFIRMED — NO ENEMY SAW YOU':'MISS',r.why?1100:500);
   else if(r.result==='EMPTY'){SFX.empty();say('RELOAD!',800)}
   else if(r.result==='RELOADING')say('RELOADING…',600);
  });
  socket.on('kill',k=>{const d=document.createElement('div');d.innerHTML='<span class="'+k.killerTeam[0]+'">'+esc(k.killer)+'</span> ✖ <span class="'+k.victimTeam[0]+'">'+esc(k.victim)+'</span>';$('killfeed').appendChild(d);setTimeout(()=>d.remove(),5200);while($('killfeed').children.length>4)$('killfeed').firstChild.remove()});
- socket.on('roundEnd',e=>{S.lastEnd=e;renderEnd();(e.winner===S.me.team?SFX.win:SFX.lose)()});
+ socket.on('roundEnd',e=>{S.lastEnd=e;renderEnd();(iWon(e)?SFX.win:SFX.lose)()});
  socket.on('disconnect',()=>{$('connection').textContent='RECONNECTING…';say('CONNECTION LOST',1500)});
  socket.on('errorMessage',m=>{say(m,2500);alert(m)});
 }
@@ -306,11 +430,15 @@ function fire(){
  if(S.me.hp<=0)return say('YOU ARE ELIMINATED',700);
  if(S.me.reloading)return say('RELOADING…',500);
  if(S.me.ammo<=0){SFX.empty();return say('RELOAD!',700)}
- const now=performance.now();if(now-lastFire<S.cfg.FIRE_COOLDOWN_MS)return;lastFire=now;
- SFX.shot();flash('muzzle','1');navigator.vibrate?.(25);
+ const now=performance.now();if(now-lastFire<S.cfg.FIRE_COOLDOWN_MS)return;
+ // 1) exact marker under the crosshair (high-resolution look at the moment of the shot), 2) otherwise an auto-detected person
+ const mk=scan(760)||(now-lastLockT<220?lastLock:null);
+ const person=!mk&&S.aLock&&now-S.aLock.t<aimTTL()?S.aLock:null;
+ if(person&&person.team===S.me.team)return say('THAT IS YOUR TEAMMATE!',800);
+ lastFire=now;
+ SFX.shot();flash('muzzle','1');navigator.vibrate?.(25);gunKick();
  S.me.ammo--;renderAmmo();
- const t=scan(760)||(now-lastLockT<220?lastLock:null);   // high-resolution look at the crosshair at the moment of the shot
- socket.emit('fire',{marker:t?t.id:null});
+ socket.emit('fire',{marker:mk?mk.id:null,auto:person?{team:person.team}:null});
 }
 $('fire').addEventListener('pointerdown',e=>{e.preventDefault();fire()});
 $('reload').onclick=()=>socket&&socket.emit('reload');
@@ -320,23 +448,49 @@ $('muteBtn').onclick=()=>{$('muteBtn').textContent=SFX.toggle()?'🔇':'🔊'};
 $('showMarker').onclick=()=>{
  if(S.me.marker<0)return;
  $('markerBox').innerHTML=new AR.Dictionary('ARUCO_MIP_36h12').generateSVG(S.me.marker);
- $('markerCap').textContent=S.me.team+' #'+(S.me.marker+1)+' · '+S.name;$('markerView').classList.remove('hidden');
+ $('markerCap').textContent=(S.mode==='TEAMS'?S.me.team+' ':'')+'#'+(S.me.marker+1)+' · '+S.name;$('markerView').classList.remove('hidden');
 };
 $('markerView').onclick=()=>$('markerView').classList.add('hidden');
+
+/* ---------- gun, gyro reload ---------- */
+const gunEl=$('gun');let kickT=0,lastAutoReload=0;
+function gunKick(){gunEl.classList.add('recoil');clearTimeout(kickT);kickT=setTimeout(()=>gunEl.classList.remove('recoil'),90)}
+const GYRO={ok:false,down:0,since:0};
+// Camera direction from the phone's rotation: 1 = camera pointing straight at the ground, 0 = level, works in portrait and landscape.
+function onOri(e){
+ if(e.beta==null||e.gamma==null)return;
+ GYRO.ok=true;GYRO.down=Math.cos(e.beta*Math.PI/180)*Math.cos(e.gamma*Math.PI/180);
+ const now=performance.now(),live=S.phase==='LIVE'&&S.me.hp>0;
+ gunEl.style.setProperty('--dip',S.me.reloading?1:Math.max(0,Math.min(1,(GYRO.down-.25)/.45)).toFixed(2));
+ if(GYRO.down>.62){
+  if(!GYRO.since)GYRO.since=now;
+  if(live&&socket&&socket.connected&&now-GYRO.since>350&&!S.me.reloading&&S.me.ammo<S.cfg.MAG&&now-lastAutoReload>2500){lastAutoReload=now;socket.emit('reload')}
+ }else GYRO.since=0;
+}
+addEventListener('deviceorientation',onOri);
+addEventListener('deviceorientationabsolute',e=>{if(!GYRO.ok)onOri(e)});
+setInterval(()=>{
+ const h=$('hint'),low=S.me.ammo<=5&&!S.me.reloading;
+ h.textContent=S.phase==='LIVE'&&S.me.hp>0&&low?(GYRO.ok?'POINT THE CAMERA AT THE GROUND TO RELOAD':'TAP RELOAD'):'';
+ if(!GYRO.ok)gunEl.style.setProperty('--dip',S.me.reloading?1:0);
+},250);
+function applyModeUI(){$('teamWrap').classList.toggle('hidden',$('mode').value!=='TEAMS')}
+$('mode').onchange=()=>{S.mode=$('mode').value;applyModeUI()};
 
 let wake=null;
 async function keepAwake(){try{if('wakeLock' in navigator)wake=await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.joined)keepAwake()});
 
 $('join').onclick=async()=>{
- S.name=$('name').value.trim()||'Player';S.team=$('team').value;S.room=($('room').value.trim().toUpperCase()||'WINRADS1');
- store.set('dwcs_name',S.name);store.set('dwcs_room',S.room);store.set('dwcs_server',$('server').value.trim());
+ try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function')DeviceOrientationEvent.requestPermission().catch(()=>{})}catch(e){}
+ S.mode=$('mode').value;S.name=$('name').value.trim()||'Player';S.team=$('team').value;S.room=($('room').value.trim().toUpperCase()||'WINRADS1');
+ store.set('dwcs_name',S.name);store.set('dwcs_room',S.room);store.set('dwcs_server',$('server').value.trim());store.set('dwcs_mode',S.mode);
  SFX.init();
  try{await startCamera()}catch(e){alert('Camera permission is needed. Open this page in Chrome/Safari over HTTPS and allow the camera.');return}
  try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen({navigationUI:'hide'}).catch(()=>{})}catch(e){}
- keepAwake();S.joined=true;$('start').classList.add('hidden');S.phase='LOBBY';applyPhase();connect();lockLoop();
+ keepAwake();S.joined=true;$('start').classList.add('hidden');S.phase='LOBBY';applyPhase();connect();lockLoop();initAI();
 };
-$('name').value=store.get('dwcs_name','Player');$('room').value=store.get('dwcs_room','WINRADS1');$('server').value=store.get('dwcs_server','');
+$('name').value=store.get('dwcs_name','Player');$('room').value=store.get('dwcs_room','WINRADS1');$('server').value=store.get('dwcs_server','');$('mode').value=store.get('dwcs_mode','FFA');applyModeUI();
 
 /* ---------- install as app ---------- */
 let installEvt=null;

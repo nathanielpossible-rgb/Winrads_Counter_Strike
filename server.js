@@ -10,7 +10,7 @@ const CFG = {
   HP: 100, MAG: 30, DAMAGE: 20,
   FIRE_COOLDOWN_MS: 280, RELOAD_MS: 1800,
   COUNTDOWN_S: 3, ROUND_S: 180, END_PAUSE_S: 9,
-  SPAWN_PROTECT_MS: 1500,
+  SPAWN_PROTECT_MS: 1500, SEEN_TTL_MS: 1500,
   GRACE_LOBBY_MS: 15000, GRACE_LIVE_MS: 60000
 };
 
@@ -28,10 +28,12 @@ const cleanName = v => String(v || 'Player').replace(/[<>&"']/g, '').trim().slic
 const cleanToken = v => String(v || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
 const other = t => (t === 'RED' ? 'BLUE' : 'RED');
 
-function getRoom(code) {
+// FFA = free-for-all (everyone is an enemy, no shirts or markers needed). TEAMS = RED vs BLUE (team colours needed for auto-detect).
+function getRoom(code, mode) {
   let r = rooms.get(code);
   if (!r) {
-    r = { code, phase: 'LOBBY', round: 0, scores: { RED: 0, BLUE: 0 }, endsAt: 0, players: new Map(), timers: {} };
+    const m = mode === 'TEAMS' ? 'TEAMS' : 'FFA';
+    r = { code, mode: m, phase: 'LOBBY', round: 0, scores: m === 'TEAMS' ? { RED: 0, BLUE: 0 } : {}, endsAt: 0, players: new Map(), timers: {} };
     rooms.set(code, r);
   }
   return r;
@@ -48,6 +50,11 @@ function freeMarker(r, team) {
   for (let i = base; i < base + CFG.MAX_PER_TEAM; i++) if (!used.has(i)) return i;
   return -1;
 }
+function freeAnyMarker(r) {
+  const used = new Set(list(r).map(p => p.marker));
+  for (let i = 0; i < CFG.MAX_PLAYERS; i++) if (!used.has(i)) return i;
+  return -1;
+}
 function chooseTeam(r, want) {
   const n = { RED: teamOf(r, 'RED').length, BLUE: teamOf(r, 'BLUE').length };
   if (n.RED >= CFG.MAX_PER_TEAM && n.BLUE >= CFG.MAX_PER_TEAM) return null;
@@ -57,7 +64,7 @@ function chooseTeam(r, want) {
 }
 function snapshot(r) {
   return {
-    phase: r.phase, round: r.round, scores: r.scores, endsAt: r.endsAt, now: Date.now(),
+    mode: r.mode, phase: r.phase, round: r.round, scores: r.scores, endsAt: r.endsAt, now: Date.now(),
     players: list(r).map(p => ({
       marker: p.marker, name: p.name, team: p.team, hp: p.hp,
       kills: p.kills, deaths: p.deaths, ready: p.ready, connected: p.connected
@@ -77,7 +84,7 @@ function maybeStart(r) {
   if (r.phase !== 'LOBBY') return;
   const on = list(r).filter(p => p.connected);
   if (on.length < 2) return;
-  if (!on.some(p => p.team === 'RED') || !on.some(p => p.team === 'BLUE')) return;
+  if (r.mode === 'TEAMS' && (!on.some(p => p.team === 'RED') || !on.some(p => p.team === 'BLUE'))) return;
   if (on.every(p => p.ready)) startCountdown(r);
 }
 function startCountdown(r) {
@@ -102,24 +109,39 @@ function goLive(r) {
 function totalHp(r, t) { return aliveOf(r, t).reduce((s, p) => s + p.hp, 0); }
 function timeUp(r) {
   if (r.phase !== 'LIVE') return;
+  if (r.mode === 'FFA') {
+    const ranked = list(r).filter(isAlive).sort((a, b) => b.hp - a.hp || b.kills - a.kills);
+    const tie = ranked.length > 1 && ranked[0].hp === ranked[1].hp && ranked[0].kills === ranked[1].kills;
+    return endRound(r, !ranked.length || tie ? 'DRAW' : ranked[0], 'TIME UP');
+  }
   const a = totalHp(r, 'RED'), b = totalHp(r, 'BLUE');
   endRound(r, a === b ? 'DRAW' : (a > b ? 'RED' : 'BLUE'), 'TIME UP');
 }
 function checkWipe(r) {
   if (r.phase !== 'LIVE') return;
+  if (r.mode === 'FFA') {
+    const alive = list(r).filter(isAlive);
+    if (alive.length > 1) return;
+    return endRound(r, alive.length === 1 ? alive[0] : 'DRAW', 'LAST ONE STANDING');
+  }
   const red = aliveOf(r, 'RED').length, blue = aliveOf(r, 'BLUE').length;
   if (red && blue) return;
   endRound(r, !red && !blue ? 'DRAW' : (!red ? 'BLUE' : 'RED'), 'ELIMINATION');
 }
+// winner: team name (TEAMS), a player object (FFA) or 'DRAW'
 function endRound(r, winner, reason) {
   if (r.phase !== 'LIVE') return;
   clearTimers(r);
   r.phase = 'ENDED';
-  if (winner !== 'DRAW') r.scores[winner]++;
+  let key = 'DRAW', winnerName = null, winnerMarker = null;
+  if (winner !== 'DRAW') {
+    if (r.mode === 'FFA') { key = winner.name; winnerName = winner.name; winnerMarker = winner.marker; } else key = winner;
+    r.scores[key] = (r.scores[key] || 0) + 1;
+  }
   r.endsAt = Date.now() + CFG.END_PAUSE_S * 1000;
   const board = list(r).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths)
-    .map(p => ({ name: p.name, team: p.team, kills: p.kills, deaths: p.deaths }));
-  io.to(r.code).emit('roundEnd', { winner, reason, scores: r.scores, board, round: r.round });
+    .map(p => ({ name: p.name, team: r.mode === 'FFA' ? '' : p.team, kills: p.kills, deaths: p.deaths }));
+  io.to(r.code).emit('roundEnd', { mode: r.mode, winner: key, winnerName, winnerMarker, reason, scores: r.scores, board, round: r.round });
   publish(r);
   r.timers.end = setTimeout(() => backToLobby(r), CFG.END_PAUSE_S * 1000);
 }
@@ -151,7 +173,7 @@ io.on('connection', socket => {
   socket.on('join', (data = {}) => {
     const code = cleanRoom(data.room);
     const token = cleanToken(data.token) || socket.id;
-    const r = getRoom(code);
+    const r = getRoom(code, data.mode);
     let p = r.players.get(token);
 
     if (p) { // rejoin after a dropped connection
@@ -160,23 +182,28 @@ io.on('connection', socket => {
       p.socketId = socket.id; p.connected = true;
     } else {
       if (r.players.size >= CFG.MAX_PLAYERS) { socket.emit('errorMessage', 'ROOM FULL (10 PLAYERS MAX)'); return; }
-      const team = chooseTeam(r, String(data.team || 'AUTO').toUpperCase());
-      if (!team) { socket.emit('errorMessage', 'ROOM FULL'); return; }
+      let team, marker;
+      if (r.mode === 'FFA') { marker = freeAnyMarker(r); team = 'P' + marker; }
+      else {
+        team = chooseTeam(r, String(data.team || 'AUTO').toUpperCase());
+        if (!team) { socket.emit('errorMessage', 'ROOM FULL'); return; }
+        marker = freeMarker(r, team);
+      }
       p = {
         token, socketId: socket.id, connected: true, name: cleanName(data.name), team,
-        marker: freeMarker(r, team), hp: r.phase === 'LOBBY' ? CFG.HP : 0, ammo: CFG.MAG, reloadUntil: 0,
-        lastFire: 0, protectUntil: 0, kills: 0, deaths: 0, ready: false, dropTimer: null
+        marker, hp: r.phase === 'LOBBY' ? CFG.HP : 0, ammo: CFG.MAG, reloadUntil: 0,
+        lastFire: 0, protectUntil: 0, seen: null, kills: 0, deaths: 0, ready: false, dropTimer: null
       };
       r.players.set(token, p);
     }
     socket.data.room = code; socket.data.token = token;
     socket.join(code);
-    socket.emit('joined', { room: code, cfg: CFG, title: TITLE });
+    socket.emit('joined', { room: code, cfg: CFG, title: TITLE, mode: r.mode });
     sendYou(r, p); publish(r);
   });
 
   socket.on('setTeam', team => {
-    const c = ctx(); if (!c || c.r.phase !== 'LOBBY') return;
+    const c = ctx(); if (!c || c.r.phase !== 'LOBBY' || c.r.mode === 'FFA') return;
     const { r, p } = c;
     if (team !== 'RED' && team !== 'BLUE') return;
     if (team === p.team) return;
@@ -188,6 +215,14 @@ io.on('connection', socket => {
   socket.on('ready', v => {
     const c = ctx(); if (!c || c.r.phase !== 'LOBBY') return;
     c.p.ready = !!v; publish(c.r); maybeStart(c.r);
+  });
+
+  // Each phone reports the nearest person it currently sees (team colour + how far from its crosshair).
+  socket.on('seen', (d = {}) => {
+    const c = ctx(); if (!c) return;
+    const team = d.team === 'RED' || d.team === 'BLUE' || d.team === '?' ? d.team : null;
+    const off = Math.min(1, Math.max(0, Number(d.off) || 0));
+    c.p.seen = team ? { team, off, t: Date.now() } : null;
   });
 
   socket.on('reload', () => {
@@ -209,7 +244,20 @@ io.on('connection', socket => {
     if (p.ammo === 0) startReload(r, p);
 
     const m = Number.isInteger(data.marker) ? data.marker : null;
-    const target = m === null ? null : list(r).find(t => t.marker === m);
+    let target = m === null ? null : list(r).find(t => t.marker === m);
+    let via = 'MARKER';
+    if (!target && data.auto && typeof data.auto === 'object') {
+      // No marker on target: the shooter's phone saw a person. Work out which enemy it most likely was.
+      if (data.auto.team === p.team) return reply('FRIENDLY');
+      const enemies = list(r).filter(t => t.team !== p.team && isAlive(t) && t.connected);
+      // Enemies whose own camera currently sees someone wearing the shooter's colour (or unknown colour); closest to their crosshair first.
+      const seenBy = enemies.filter(t => t.seen && now - t.seen.t <= CFG.SEEN_TTL_MS && (r.mode === 'FFA' || t.seen.team === p.team || t.seen.team === '?'))
+        .sort((a, b) => a.seen.off - b.seen.off);
+      if (seenBy.length) { target = seenBy[0]; via = 'VISION'; }
+      else if (enemies.length === 1) { target = enemies[0]; via = 'GUESS'; }                       // only one possible victim: certain
+      else if (enemies.length && r.mode === 'TEAMS') { target = enemies[Math.floor(Math.random() * enemies.length)]; via = 'GUESS'; }
+      else return reply('MISS', { why: 'NOT_CONFIRMED' });                                       // FFA: nobody's camera confirms the shooter, so no random victim
+    }
     if (!target || target === p || !isAlive(target)) return reply('MISS');
     if (target.team === p.team) return reply('FRIENDLY', { name: target.name });
     if (now < target.protectUntil) return reply('PROTECTED', { name: target.name });
@@ -219,10 +267,10 @@ io.on('connection', socket => {
     if (target.hp === 0) {
       p.kills++; target.deaths++;
       io.to(r.code).emit('kill', { killer: p.name, killerTeam: p.team, victim: target.name, victimTeam: target.team });
-      reply('KILL', { name: target.name });
+      reply('KILL', { name: target.name, via });
       publish(r); checkWipe(r);
     } else {
-      reply('HIT', { name: target.name, hp: target.hp });
+      reply('HIT', { name: target.name, hp: target.hp, via });
       publish(r);
     }
   });

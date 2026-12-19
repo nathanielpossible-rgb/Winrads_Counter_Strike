@@ -5,7 +5,7 @@ process.env.PORT = 0;
 const { server, CFG } = require('../server.js');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-function phone(url, name, team, token) {
+function phone(url, name, team, token, room = 'test', mode = 'TEAMS') {
   const s = connect(url, { transports: ['websocket'], forceNew: true });
   const me = { s, name, you: null, snap: null, results: [], events: [], hurt: [] };
   s.on('you', y => (me.you = y));
@@ -15,7 +15,7 @@ function phone(url, name, team, token) {
   s.on('hurt', h => me.hurt.push(h));
   s.on('ammo', a => (me.ammo = a));
   s.on('errorMessage', m => (me.err = m));
-  s.on('connect', () => s.emit('join', { room: 'test', name, team, token }));
+  s.on('connect', () => s.emit('join', { room, name, team, token, mode }));
   return me;
 }
 async function waitFor(fn, ms = 6000, label = '') {
@@ -78,6 +78,15 @@ const step = n => console.log('  ok -', n);
   await waitFor(() => B2.you, 2000, 'rejoin');
   assert.strictEqual(B2.you.marker, 5); assert.strictEqual(B2.you.hp, hpBefore); step('dropped phone rejoins with same marker and HP');
 
+  // ---- auto-detect (no marker on target) ----
+  A.s.emit('fire', { marker: null, auto: { team: 'BLUE' } }); await sleep(150);
+  let rr = A.results.at(-1);
+  assert.strictEqual(rr.result, 'HIT'); assert.strictEqual(rr.via, 'GUESS'); step('auto-detect hit with no marker (only one enemy -> certain)');
+  await sleep(CFG.FIRE_COOLDOWN_MS + 20);
+  A.s.emit('fire', { marker: null, auto: { team: 'RED' } }); await sleep(150);
+  assert.strictEqual(A.results.at(-1).result, 'FRIENDLY'); step('auto-detect on a teammate (RED shirt) is refused');
+  await sleep(CFG.FIRE_COOLDOWN_MS + 20);
+
   // finish the round by elimination
   for (let i = 0; i < 6 && !A.events.length; i++) { A.s.emit('fire', { marker: 5 }); await sleep(CFG.FIRE_COOLDOWN_MS + 20); }
   await waitFor(() => A.events.length, 3000, 'roundEnd');
@@ -85,6 +94,43 @@ const step = n => console.log('  ok -', n);
   assert.strictEqual(e.winner, 'RED'); assert.strictEqual(e.reason, 'ELIMINATION'); assert.strictEqual(e.scores.RED, 1);
   assert.ok(e.board[0].kills >= 1); step('elimination ends round, RED scores, scoreboard sent');
   await waitFor(() => A.snap.phase === 'LOBBY', (CFG.END_PAUSE_S + 2) * 1000, 'back to lobby'); step('returns to lobby for next round');
+
+
+  // ---- auto-detect picks the enemy whose camera sees the shooter ----
+  const DR1 = phone(url, 'Shooter', 'RED', 'r1', 'duel'), DB1 = phone(url, 'Far', 'BLUE', 'b1', 'duel'), DB2 = phone(url, 'Facing', 'BLUE', 'b2', 'duel');
+  await waitFor(() => DR1.you && DB1.you && DB2.you, 3000, 'duel join');
+  [DR1, DB1, DB2].forEach(p => p.s.emit('ready', true));
+  await waitFor(() => DR1.snap.phase === 'LIVE', (CFG.COUNTDOWN_S + 2) * 1000, 'duel live');
+  await sleep(CFG.SPAWN_PROTECT_MS + 150);
+  DB1.s.emit('seen', { team: 'RED', off: 0.6 }); DB2.s.emit('seen', { team: 'RED', off: 0.05 }); await sleep(120);
+  DR1.s.emit('fire', { marker: null, auto: { team: 'BLUE' } }); await sleep(150);
+  rr = DR1.results.at(-1);
+  assert.strictEqual(rr.result, 'HIT'); assert.strictEqual(rr.via, 'VISION'); assert.strictEqual(rr.name, 'Facing'); step('with 2 enemies, the one looking at the shooter (closest to centre) takes the hit');
+  assert.strictEqual(DB1.snap.players.find(p => p.name === 'Far').hp, 100); step('the other enemy is untouched');
+  await sleep(CFG.FIRE_COOLDOWN_MS + 20);
+  DB2.s.emit('seen', { team: null, off: 1 }); DB1.s.emit('seen', { team: 'BLUE', off: 0.1 }); await sleep(120);
+  DR1.s.emit('fire', { marker: 5 + 0, auto: null }); await sleep(150);   // explicit marker still wins (DB1 = marker 5)
+  assert.strictEqual(DR1.results.at(-1).via, 'MARKER'); step('a readable marker always overrides the guess');
+
+  // ---- free-for-all: no shirts, no markers, everyone is an enemy ----
+  const F1 = phone(url, 'Ann', 'AUTO', 'f1', 'ffa', 'FFA'), F2 = phone(url, 'Ben', 'AUTO', 'f2', 'ffa', 'FFA'), F3 = phone(url, 'Cy', 'AUTO', 'f3', 'ffa', 'FFA');
+  await waitFor(() => F1.you && F2.you && F3.you, 3000, 'ffa join');
+  assert.deepStrictEqual([F1.you.marker, F2.you.marker, F3.you.marker], [0, 1, 2]); assert.strictEqual(F1.snap.mode, 'FFA');
+  assert.notStrictEqual(F1.you.team, F2.you.team); step('FFA: everyone gets their own team id and marker');
+  F1.s.emit('setTeam', 'RED'); await sleep(100); assert.notStrictEqual(F1.you.team, 'RED'); step('FFA: team switching disabled');
+  [F1, F2, F3].forEach(p => p.s.emit('ready', true));
+  await waitFor(() => F1.snap.phase === 'LIVE', (CFG.COUNTDOWN_S + 2) * 1000, 'ffa live');
+  await sleep(CFG.SPAWN_PROTECT_MS + 150);
+  F1.s.emit('fire', { marker: null, auto: { team: '?' } }); await sleep(150);
+  assert.strictEqual(F1.results.at(-1).result, 'MISS'); assert.strictEqual(F1.results.at(-1).why, 'NOT_CONFIRMED'); step('FFA: nobody confirms the shooter -> no random victim');
+  await sleep(CFG.FIRE_COOLDOWN_MS + 20);
+  F3.s.emit('seen', { team: '?', off: 0.04 }); F2.s.emit('seen', { team: '?', off: 0.5 }); await sleep(120);
+  F1.s.emit('fire', { marker: null, auto: { team: '?' } }); await sleep(150);
+  assert.strictEqual(F1.results.at(-1).name, 'Cy'); assert.strictEqual(F1.results.at(-1).via, 'VISION'); step('FFA: the player whose camera sees the shooter takes the hit');
+  for (let i = 0; i < 6 && F3.snap.players.find(p => p.name === 'Cy').hp > 0; i++) { await sleep(CFG.FIRE_COOLDOWN_MS + 20); F1.s.emit('fire', { marker: 2 }); await sleep(60); }
+  for (let i = 0; i < 6 && !F1.events.length; i++) { await sleep(CFG.FIRE_COOLDOWN_MS + 20); F1.s.emit('fire', { marker: 1 }); await sleep(60); }
+  await waitFor(() => F1.events.length, 3000, 'ffa roundEnd');
+  assert.strictEqual(F1.events[0].winnerName, 'Ann'); assert.strictEqual(F1.events[0].scores.Ann, 1); step('FFA: last player standing wins the round');
 
   // room capacity and team limits
   const extra = [];

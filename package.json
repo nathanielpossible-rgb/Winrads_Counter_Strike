@@ -1,6 +1,6 @@
 {
   "name": "don-winrads-counter-strike",
-  "version": "3.0.0",
+  "version": "5.0.0",
   "private": true,
   "description": "Don Winrad's Counter Strike - multiplayer camera-and-marker tag game",
   "scripts": {
